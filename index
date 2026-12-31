@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Harian / Mingguan Guru Bertugas</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2pdf.js untuk jana PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        /* Skala Pratonton A4 untuk Skrin Kecil */
+        .preview-wrapper {
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding-bottom: 1.5rem;
+            width: 100%;
+        }
+
+        #a4-scale-container {
+            transform-origin: top center;
+            transition: transform 0.2s ease;
+        }
+
+        /* Dokumen A4 Sebenar (210mm x 297mm) */
+        .a4-page {
+            width: 210mm;
+            min-height: 297mm;
+            max-height: 297mm;
+            background: #ffffff;
+            color: #000000;
+            padding: 10mm 12mm;
+            box-sizing: border-box;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+        }
+
+        /* Gaya Jadual Rasmi A4 */
+        .report-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        .report-table th,
+        .report-table td {
+            border: 1px solid #000000;
+            padding: 4px 6px;
+            vertical-align: top;
+        }
+
+        .section-banner {
+            background-color: #e2e8f0;
+            border: 1px solid #000000;
+            text-align: center;
+            font-weight: 800;
+            font-size: 11px;
+            padding: 3px 6px;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            margin-top: 6px;
+        }
+
+        /* Pastikan cetakan / PDF tepat 1 muka surat */
+        @media print {
+            body {
+                background: #ffffff;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .a4-page {
+                box-shadow: none;
+                margin: 0;
+                width: 210mm;
+                height: 297mm;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased overflow-x-hidden">
+
+    <!-- Bar Navigasi Atas -->
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md no-print">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div>
+                <h1 class="text-sm sm:text-lg font-bold tracking-tight flex items-center gap-2">
+                    <span class="bg-emerald-500 text-white px-2 py-0.5 rounded text-xs">ONE-PAGE</span>
+                    Laporan Harian / Mingguan Guru Bertugas
+                </h1>
+                <p class="text-[11px] text-slate-400">Pratonton A4 berubah secara langsung semasa anda menaip.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <button id="btnDownloadPdf" class="flex-1 sm:flex-none justify-center bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2.5 sm:py-2 rounded-lg shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Jana & Simpan PDF
+                </button>
+                <button id="btnDriveSetup" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2.5 sm:py-2 rounded-lg transition cursor-pointer" title="Konfigurasi Auto-Simpan Google Drive">
+                    ⚙️
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notifikasi Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 z-50 hidden bg-slate-900 text-white text-xs sm:text-sm px-4 py-3 rounded-xl shadow-xl border border-slate-700 max-w-sm"></div>
+
+    <!-- Susun Atur Utama: Kiri (Borang Input) & Kanan (Pratonton PDF A4) -->
+    <main class="max-w-[1600px] mx-auto px-3 sm:px-4 py-4 sm:py-6 grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
+
+        <!-- PANEL KIRI: BORANG INPUT -->
+        <section class="xl:col-span-5 bg-white rounded-2xl shadow-lg border border-slate-200 p-4 sm:p-5 space-y-5 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto no-print">
+            <div class="border-b border-slate-200 pb-3 flex items-center justify-between">
+                <h2 class="text-sm sm:text-base font-bold text-slate-800">Isi Maklumat Laporan</h2>
+                <button id="btnResetForm" type="button" class="text-xs text-rose-600 hover:text-rose-700 font-semibold cursor-pointer">Set Semula</button>
+            </div>
+
+            <!-- 1. Maklumat Asas -->
+            <div class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="inputMinggu" class="block text-xs font-bold text-slate-700 mb-1">Minggu</label>
+                        <select id="inputMinggu" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label for="inputTarikh" class="block text-xs font-bold text-slate-700 mb-1">Tarikh (Auto Hari)</label>
+                        <input type="date" id="inputTarikh" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="inputHari" class="block text-xs font-bold text-slate-700 mb-1">Hari</label>
+                    <input type="text" id="inputHari" readonly class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-slate-100 text-slate-700 font-semibold outline-none" placeholder="Pilih tarikh di atas">
+                </div>
+
+                <!-- Drop-down Multi-select Guru Bertugas -->
+                <div class="relative">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nama Guru Bertugas</label>
+                    <button type="button" id="dutyDropdownBtn" class="w-full text-left border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white flex items-center justify-between focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer">
+                        <span id="dutyDropdownLabel" class="text-slate-500 truncate">-- Pilih Guru Bertugas --</span>
+                        <svg class="w-4 h-4 text-slate-500 shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div id="dutyDropdownMenu" class="hidden absolute z-30 mt-1 w-full bg-white border border-slate-300 rounded-xl shadow-xl max-h-60 overflow-y-auto p-2 space-y-1">
+                        <!-- Kotak semak guru dijana oleh JS -->
+                    </div>
+                </div>
+
+                <div>
+                    <label for="inputDisediakan" class="block text-xs font-bold text-slate-700 mb-1">Disediakan Oleh</label>
+                    <select id="inputDisediakan" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></select>
+                </div>
+            </div>
+
+            <!-- 2. Perhimpunan / Aktiviti Pagi -->
+            <div class="space-y-3 pt-2 border-t border-slate-200">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Perhimpunan / Aktiviti Pagi</h3>
+                <div>
+                    <label for="inputPentadbir" class="block text-xs font-bold text-slate-700 mb-1">Ucapan Pentadbir</label>
+                    <textarea id="inputPentadbir" rows="2" placeholder="Ringkasan ucapan pentadbir..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                </div>
+                <div>
+                    <label for="inputUcapanGuru" class="block text-xs font-bold text-slate-700 mb-1">Ucapan Guru Bertugas</label>
+                    <textarea id="inputUcapanGuru" rows="2" placeholder="Ringkasan ucapan guru bertugas..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                </div>
+                <div>
+                    <label for="inputLainMakluman" class="block text-xs font-bold text-slate-700 mb-1">Lain-lain Makluman</label>
+                    <textarea id="inputLainMakluman" rows="2" placeholder="Makluman tambahan..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                </div>
+            </div>
+
+            <!-- 3. Catatan Peristiwa Penting Semasa -->
+            <div class="space-y-3 pt-2 border-t border-slate-200">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Catatan Peristiwa Penting Semasa</h3>
+                <div>
+                    <label for="inputPeristiwa" class="block text-xs font-bold text-slate-700 mb-1">Peristiwa Umum / Catatan</label>
+                    <textarea id="inputPeristiwa" rows="2" placeholder="Nyatakan peristiwa penting semasa..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="inputLawatan" class="block text-xs font-bold text-slate-700 mb-1">Lawatan</label>
+                        <textarea id="inputLawatan" rows="2" placeholder="Butiran lawatan (jika ada)..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                    </div>
+                    <div>
+                        <label for="inputKoko" class="block text-xs font-bold text-slate-700 mb-1">Ko Kurikulum</label>
+                        <textarea id="inputKoko" rows="2" placeholder="Aktiviti ko-kurikulum..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Pemantauan Kebersihan / Keceriaan -->
+            <div class="space-y-3 pt-2 border-t border-slate-200">
+                <div>
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Pemantauan Kebersihan / Keceriaan</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Skala: 1 - Tidak Memuaskan | 2 - Kurang Memuaskan | 3 - Baik | 4 - Sangat Baik</p>
+                </div>
+                <div id="monitoringFormContainer" class="space-y-2.5">
+                    <!-- Kad pemantauan A - F dijana oleh JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL KANAN: PRATONTON A4 LANGSUNG -->
+        <section class="xl:col-span-7 flex flex-col items-center w-full">
+            <div class="w-full flex items-center justify-between mb-2 px-1 no-print">
+                <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Pratonton Muka Surat A4 (1 Halaman)</span>
+                <span class="text-[11px] text-slate-500">Saiz tepat: 210mm × 297mm</span>
+            </div>
+
+            <div class="preview-wrapper w-full" id="previewWrapper">
+                <div id="a4-scale-container">
+                    <!-- DOKUMEN A4 SEBENAR -->
+                    <div id="a4-document" class="a4-page">
+                        <div>
+                            <!-- Tajuk Utama -->
+                            <div class="border-2 border-black bg-slate-100 py-1.5 px-3 text-center mb-2">
+                                <h2 class="text-sm font-extrabold tracking-wide uppercase">LAPORAN HARIAN / MINGGUAN GURU BERTUGAS</h2>
+                            </div>
+
+                            <!-- Jadual Maklumat Asas -->
+                            <table class="report-table">
+                                <tbody>
+                                    <tr>
+                                        <td class="w-28 font-bold bg-slate-50">MINGGU</td>
+                                        <td id="pvMinggu" class="font-semibold"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="font-bold bg-slate-50">TARIKH</td>
+                                        <td id="pvTarikh" class="font-semibold"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="font-bold bg-slate-50">HARI</td>
+                                        <td id="pvHari" class="font-semibold uppercase"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <table class="report-table" style="border-top: none;">
+                                <thead>
+                                    <tr class="bg-slate-50">
+                                        <th class="w-12 text-center font-bold" style="border-top: none;">BIL</th>
+                                        <th class="text-center font-bold" style="border-top: none;">NAMA GURU BERTUGAS</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pvDutyBody">
+                                    <tr><td class="text-center">1.</td><td>&nbsp;</td></tr>
+                                    <tr><td class="text-center">2.</td><td>&nbsp;</td></tr>
+                                </tbody>
+                            </table>
+
+                            <!-- Bahagian: Perhimpunan / Aktiviti Pagi -->
+                            <div class="section-banner">PERHIMPUNAN / AKTIVITI PAGI</div>
+                            <table class="report-table" style="border-top: none;">
+                                <tbody>
+                                    <tr>
+                                        <td class="w-40 font-bold bg-slate-50 align-middle" style="border-top: none; height: 64px;">UCAPAN PENTADBIR</td>
+                                        <td id="pvPentadbir" class="whitespace-pre-wrap" style="border-top: none;"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="font-bold bg-slate-50 align-middle" style="height: 64px;">UCAPAN GURU BERTUGAS</td>
+                                        <td id="pvUcapanGuru" class="whitespace-pre-wrap"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="font-bold bg-slate-50 align-middle" style="height: 64px;">LAIN-LAIN MAKLUMAN</td>
+                                        <td id="pvLainMakluman" class="whitespace-pre-wrap"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <!-- Bahagian: Catatan Peristiwa Penting Semasa -->
+                            <div class="section-banner">CATATAN PERISTIWA PENTING SEMASA</div>
+                            <table class="report-table" style="border-top: none;">
+                                <tbody>
+                                    <tr>
+                                        <td colspan="2" id="pvPeristiwa" class="whitespace-pre-wrap" style="border-top: none; height: 58px;"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="w-40 font-bold bg-slate-50 align-middle" style="height: 46px;">LAWATAN</td>
+                                        <td id="pvLawatan" class="whitespace-pre-wrap"></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="font-bold bg-slate-50 align-middle" style="height: 46px;">KO KURIKULUM</td>
+                                        <td id="pvKoko" class="whitespace-pre-wrap"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <!-- Bahagian: Pemantauan -->
+                            <div class="section-banner">
+                                PEMANTAUAN<br>
+                                <span class="text-[9.5px] font-semibold normal-case">(*1 – Tidak Memuaskan | 2 – Kurang Memuaskan | 3 – Baik | 4 – Sangat Baik)</span>
+                            </div>
+                            <table class="report-table" style="border-top: none;">
+                                <thead>
+                                    <tr class="bg-slate-50">
+                                        <th colspan="2" class="text-center font-bold" style="border-top: none;">BIDANG KEBERSIHAN / KECERIAAN</th>
+                                        <th class="w-7 text-center font-bold" style="border-top: none;">1</th>
+                                        <th class="w-7 text-center font-bold" style="border-top: none;">2</th>
+                                        <th class="w-7 text-center font-bold" style="border-top: none;">3</th>
+                                        <th class="w-7 text-center font-bold" style="border-top: none;">4</th>
+                                        <th class="w-56 text-center font-bold" style="border-top: none;">CATATAN</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pvMonitoringBody">
+                                    <!-- Baris A - F dijana oleh JS -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Bahagian Tandatangan / Disediakan Oleh -->
+                        <div class="pt-3 mt-2 border-t border-black flex justify-between items-end text-[11px]">
+                            <div>
+                                <p class="font-bold mb-6">Disediakan oleh:</p>
+                                <p class="border-t border-black pt-1 font-bold min-w-[240px]" id="pvDisediakan">(..................................................)</p>
+                                <p class="text-[10px] text-slate-700">Guru Bertugas</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal Konfigurasi Google Apps Script untuk Auto-Simpan Drive -->
+    <div id="driveModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h3 class="font-bold text-slate-800">Konfigurasi Auto-Simpan Google Drive</h3>
+                <button id="closeDriveModal" class="text-slate-500 hover:text-slate-800 font-bold text-lg cursor-pointer">&times;</button>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Sistem ini telah dipautkan ke folder Drive anda. Untuk membolehkan butang <strong>Jana & Simpan PDF</strong> menghantar fail terus ke Google Drive secara automatik tanpa perlu muat naik manual, masukkan URL <em>Google Apps Script Web App</em> anda di bawah (pilihan).
+            </p>
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">URL Google Apps Script Web App</label>
+                <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/...../exec" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="saveGasUrlBtn" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer">Simpan Tetapan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Senarai Nama Guru
+        const TEACHERS = [
+            "NOR HIDAYAH BINTI HASSAN",
+            "SARINA BINTI SAID",
+            "AZILA MAZZITA BINTI IBRAHIM",
+            "ABIDAH BINTI MAT ISA",
+            "NORAINI BINTI HURI",
+            "NURUL ASNIDA BINTI ISMAIL",
+            "ROSLIAH BINTI KASIM",
+            "SITI NURABIAH BINTI JAFRI",
+            "NORHAFILAH BINTI MOHD JAMIL",
+            "ZAINANI BINTI JAAFAR",
+            "WAN MUHAMMAD NOOR BIN WAN MUHAMMAD",
+            "SITI NORHAKIMAH BINTI AHMAD",
+            "AZRUL BIN MOHAMED ZALI",
+            "KHAIRUL ISHAM BIN KASSIM",
+            "SITI FATIMAH BINTI ABDULLAH",
+            "NOOR AZMAN BIN ZAINUDDIN"
+        ];
+
+        // Item Pemantauan A - F
+        const MONITORING_ITEMS = [
+            { code: 'A', label: 'KAWASAN SEKOLAH' },
+            { code: 'B', label: 'KANTIN' },
+            { code: 'C', label: 'SAHSIAH / DISIPLIN MURID' },
+            { code: 'D', label: 'TANDAS' },
+            { code: 'E', label: 'LONGKANG' },
+            { code: 'F', label: 'BILIK DARJAH / BILIK KHAS' }
+        ];
+
+        const HARI_MELAYU = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+        let selectedDutyTeachers = [];
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzlOcT5CLleoHCHxF9Uq3bt_7ZdTB6h27hcRxcD9cNw5amPD48Q9oTUsexvBUGmjSW3pA/exec';
+        let gasUrl = localStorage.getItem('gas_drive_url') || DEFAULT_GAS_URL;
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3500);
+        }
+
+        function initApp() {
+            // 1. Pilihan Minggu 1 - 42
+            const mingguSelect = document.getElementById('inputMinggu');
+            mingguSelect.innerHTML = '<option value="">-- Pilih Minggu --</option>';
+            for (let i = 1; i <= 42; i++) {
+                const opt = document.createElement('option');
+                opt.value = `MINGGU ${i}`;
+                opt.textContent = `Minggu ${i}`;
+                mingguSelect.appendChild(opt);
+            }
+
+            // 2. Pilihan Guru Disediakan Oleh
+            const disediakanSelect = document.getElementById('inputDisediakan');
+            disediakanSelect.innerHTML = '<option value="">-- Pilih Nama Guru --</option>';
+            TEACHERS.forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                disediakanSelect.appendChild(opt);
+            });
+
+            // 3. Multi-select Dropdown Guru Bertugas
+            const dutyMenu = document.getElementById('dutyDropdownMenu');
+            dutyMenu.innerHTML = '';
+            TEACHERS.forEach(name => {
+                const label = document.createElement('label');
+                label.className = 'flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-medium text-slate-700';
+                label.innerHTML = `
+                    <input type="checkbox" value="${name}" class="w-4 h-4 accent-emerald-600 duty-checkbox rounded">
+                    <span>${name}</span>
+                `;
+                dutyMenu.appendChild(label);
+            });
+
+            // Toggle menu guru bertugas
+            const dutyBtn = document.getElementById('dutyDropdownBtn');
+            dutyBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dutyMenu.classList.toggle('hidden');
+            });
+            document.addEventListener('click', (e) => {
+                if (!dutyMenu.contains(e.target) && !dutyBtn.contains(e.target)) {
+                    dutyMenu.classList.add('hidden');
+                }
+            });
+
+            dutyMenu.addEventListener('change', () => {
+                selectedDutyTeachers = Array.from(dutyMenu.querySelectorAll('.duty-checkbox:checked')).map(cb => cb.value);
+                const lbl = document.getElementById('dutyDropdownLabel');
+                if (selectedDutyTeachers.length === 0) {
+                    lbl.textContent = '-- Pilih Guru Bertugas --';
+                    lbl.classList.add('text-slate-500');
+                } else {
+                    lbl.textContent = `${selectedDutyTeachers.length} guru dipilih`;
+                    lbl.classList.remove('text-slate-500');
+                }
+                updatePreview();
+            });
+
+            // 4. Tarikh lalai hari ini & auto hari
+            const dateInput = document.getElementById('inputTarikh');
+            const today = new Date();
+            dateInput.value = today.toISOString().split('T')[0];
+            updateDayFromDate();
+
+            // 5. Borang Pemantauan A - F
+            const monContainer = document.getElementById('monitoringFormContainer');
+            monContainer.innerHTML = '';
+            MONITORING_ITEMS.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2';
+                card.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-800">${item.code}. ${item.label}</span>
+                        <div class="flex items-center gap-2">
+                            ${[1, 2, 3, 4].map(num => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="score_${item.code}" value="${num}" class="hidden peer mon-score" data-code="${item.code}">
+                                    <span class="w-9 h-9 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-sm sm:text-xs font-bold text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">${num}</span>
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <input type="text" placeholder="Catatan untuk ${item.label.toLowerCase()}..." data-code="${item.code}" class="mon-note w-full border border-slate-300 rounded-lg px-3 py-2 text-sm sm:text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                `;
+                monContainer.appendChild(card);
+            });
+
+            // Pasang event listeners untuk pratonton langsung
+            document.querySelectorAll('input, select, textarea').forEach(el => {
+                el.addEventListener('input', () => {
+                    if (el.id === 'inputTarikh') updateDayFromDate();
+                    updatePreview();
+                });
+                el.addEventListener('change', () => {
+                    if (el.id === 'inputTarikh') updateDayFromDate();
+                    updatePreview();
+                });
+            });
+
+            // Reset borang
+            document.getElementById('btnResetForm').addEventListener('click', () => {
+                document.getElementById('inputMinggu').value = '';
+                document.getElementById('inputDisediakan').value = '';
+                ['inputPentadbir', 'inputUcapanGuru', 'inputLainMakluman', 'inputPeristiwa', 'inputLawatan', 'inputKoko'].forEach(id => {
+                    document.getElementById(id).value = '';
+                });
+                document.querySelectorAll('.duty-checkbox, .mon-score').forEach(el => el.checked = false);
+                document.querySelectorAll('.mon-note').forEach(el => el.value = '');
+                selectedDutyTeachers = [];
+                document.getElementById('dutyDropdownLabel').textContent = '-- Pilih Guru Bertugas --';
+                updatePreview();
+                showToast('Borang telah diset semula.');
+            });
+
+            // Modal Drive
+            document.getElementById('gasUrlInput').value = gasUrl;
+            document.getElementById('btnDriveSetup').addEventListener('click', () => {
+                document.getElementById('driveModal').classList.remove('hidden');
+            });
+            document.getElementById('closeDriveModal').addEventListener('click', () => {
+                document.getElementById('driveModal').classList.add('hidden');
+            });
+            document.getElementById('saveGasUrlBtn').addEventListener('click', () => {
+                gasUrl = document.getElementById('gasUrlInput').value.trim();
+                localStorage.setItem('gas_drive_url', gasUrl);
+                document.getElementById('driveModal').classList.add('hidden');
+                showToast('Tetapan URL Google Drive berjaya disimpan!');
+            });
+
+            // Butang Jana & Simpan PDF
+            document.getElementById('btnDownloadPdf').addEventListener('click', generateAndSavePdf);
+
+            updatePreview();
+        }
+
+        function updateDayFromDate() {
+            const val = document.getElementById('inputTarikh').value;
+            if (!val) {
+                document.getElementById('inputHari').value = '';
+                return;
+            }
+            const parts = val.split('-');
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            document.getElementById('inputHari').value = HARI_MELAYU[d.getDay()] || '';
+        }
+
+        function formatDisplayDate(iso) {
+            if (!iso) return '';
+            const [y, m, d] = iso.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function updatePreview() {
+            document.getElementById('pvMinggu').textContent = document.getElementById('inputMinggu').value || '';
+            const formattedDate = formatDisplayDate(document.getElementById('inputTarikh').value);
+            document.getElementById('pvTarikh').textContent = formattedDate;
+            document.getElementById('pvHari').textContent = document.getElementById('inputHari').value || '';
+
+            // Guru Bertugas
+            const dutyBody = document.getElementById('pvDutyBody');
+            dutyBody.innerHTML = '';
+            const rowsToRender = Math.max(2, selectedDutyTeachers.length);
+            for (let i = 0; i < rowsToRender; i++) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td class="text-center font-semibold">${i + 1}.</td><td class="font-medium">${selectedDutyTeachers[i] || '&nbsp;'}</td>`;
+                dutyBody.appendChild(tr);
+            }
+
+            // Perhimpunan & Peristiwa
+            document.getElementById('pvPentadbir').textContent = document.getElementById('inputPentadbir').value;
+            document.getElementById('pvUcapanGuru').textContent = document.getElementById('inputUcapanGuru').value;
+            document.getElementById('pvLainMakluman').textContent = document.getElementById('inputLainMakluman').value;
+            document.getElementById('pvPeristiwa').textContent = document.getElementById('inputPeristiwa').value;
+            document.getElementById('pvLawatan').textContent = document.getElementById('inputLawatan').value;
+            document.getElementById('pvKoko').textContent = document.getElementById('inputKoko').value;
+
+            // Pemantauan A - F
+            const monBody = document.getElementById('pvMonitoringBody');
+            monBody.innerHTML = '';
+            MONITORING_ITEMS.forEach(item => {
+                const checkedRadio = document.querySelector(`input[name="score_${item.code}"]:checked`);
+                const score = checkedRadio ? checkedRadio.value : null;
+                const noteInput = document.querySelector(`.mon-note[data-code="${item.code}"]`);
+                const note = noteInput ? noteInput.value : '';
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="w-7 text-center font-bold bg-slate-50">${item.code}</td>
+                    <td class="font-bold bg-slate-50" style="height: 36px;">${item.label}</td>
+                    ${[1, 2, 3, 4].map(n => `<td class="text-center font-extrabold text-sm align-middle">${String(n) === score ? '✓' : ''}</td>`).join('')}
+                    <td class="text-[10.5px]">${note}</td>
+                `;
+                monBody.appendChild(tr);
+            });
+
+            // Disediakan oleh
+            const disediakan = document.getElementById('inputDisediakan').value;
+            document.getElementById('pvDisediakan').textContent = disediakan ? `( ${disediakan} )` : '(..................................................)';
+
+            scalePreviewToFit();
+        }
+
+        function generateAndSavePdf() {
+            const element = document.getElementById('a4-document');
+            const scaleContainer = document.getElementById('a4-scale-container');
+            const prevTransform = scaleContainer.style.transform;
+            scaleContainer.style.transform = 'scale(1)';
+
+            const minggu = (document.getElementById('inputMinggu').value || 'LAPORAN').replace(/\s+/g, '_');
+            const tarikh = document.getElementById('inputTarikh').value || 'TARIKH';
+            const filename = `Laporan_Guru_Bertugas_${minggu}_${tarikh}.pdf`;
+
+            const opt = {
+                margin: 0,
+                filename: filename,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, logging: false },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            showToast('Sedang menjana PDF 1 muka surat...');
+
+            html2pdf().set(opt).from(element).toPdf().get('pdf').then(async (pdf) => {
+                // Dapatkan data Base64 PDF terus daripada objek jsPDF yang sama
+                const pdfDataUri = pdf.output('datauristring');
+                const base64String = pdfDataUri.split(',')[1];
+
+                // Muat turun terus ke peranti
+                pdf.save(filename);
+                scaleContainer.style.transform = prevTransform;
+
+                // Jika pengguna menetapkan URL Google Apps Script, hantar automatik ke Drive
+                if (gasUrl) {
+                    try {
+                        showToast('Sedang menghantar PDF ke Google Drive...');
+                        await fetch(gasUrl, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({
+                                filename: filename,
+                                pdfBase64: base64String
+                            })
+                        });
+                        showToast('PDF berjaya dimuat turun & dihantar ke Google Drive!');
+                    } catch (err) {
+                        showToast('PDF dimuat turun. Gagal hantar automatik ke Drive.');
+                    }
+                } else {
+                    showToast('PDF berjaya dijana & dimuat turun!');
+                }
+            }).catch(() => {
+                scaleContainer.style.transform = prevTransform;
+                showToast('Ralat semasa menjana PDF. Sila cuba lagi.');
+            });
+        }
+
+        // Skala Pratonton A4 secara automatik mengikut lebar skrin (mesra telefon bimbit)
+        function scalePreviewToFit() {
+            const wrapper = document.getElementById('previewWrapper');
+            const scaleContainer = document.getElementById('a4-scale-container');
+            const a4Doc = document.getElementById('a4-document');
+            if (!wrapper || !scaleContainer || !a4Doc) return;
+
+            const availableWidth = wrapper.clientWidth;
+            const a4WidthPx = 794; // 210mm pada 96dpi
+            const a4HeightPx = a4Doc.offsetHeight || 1123;
+
+            if (availableWidth < a4WidthPx) {
+                const scale = availableWidth / a4WidthPx;
+                scaleContainer.style.transform = `scale(${scale})`;
+                wrapper.style.height = `${a4HeightPx * scale + 24}px`;
+            } else {
+                scaleContainer.style.transform = 'scale(1)';
+                wrapper.style.height = 'auto';
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initApp();
+            scalePreviewToFit();
+        });
+        window.addEventListener('resize', scalePreviewToFit);
+    </script>
+</body>
+</html>
